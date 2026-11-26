@@ -1862,6 +1862,7 @@ By default, web search uses `duckduckgo`, and it works out of the box without an
 | `bocha` | `apiKey` | `BOCHA_API_KEY` | Free tier (1M calls for startups) |
 | `volcengine` | `apiKey` | `VOLCENGINE_SEARCH_API_KEY` or `WEB_SEARCH_API_KEY` | Monthly quota, then paid |
 | `keenable` | `apiKey` (optional) | `KEENABLE_API_KEY` | Yes (no key needed; key raises limits) |
+| `webrouter` | — | Keys of its backends, e.g. `TAVILY_API_KEY`, `EXA_API_KEY` | Yes (no key needed; keys add backends) |
 | `searxng` | `baseUrl` | `SEARXNG_BASE_URL` | Yes (self-hosted) |
 | `duckduckgo` (default) | — | — | Yes |
 
@@ -2125,11 +2126,31 @@ Create a key at [platform.deepseek.com](https://platform.deepseek.com). Set `too
 
 Queries are limited to 128 Unicode characters after trimming whitespace; longer queries are rejected. See the [DeepSeek Search API documentation](https://api-docs.deepseek.com/zh-cn/guides/search/) for search syntax, pricing, and account-wide rate limits.
 
+**WebRouter** (keyless, falls back across backends):
+<details>
+<summary>Manual configuration</summary>
+
+```json
+{
+  "tools": {
+    "web": {
+      "search": {
+        "provider": "webrouter"
+      }
+    }
+  }
+}
+```
+
+</details>
+
+Install it with `nanobot plugins enable webrouter`. [WebRouter](https://docs.webrouter.net) sends each search to one backend and falls back to the next when it fails. It works with no key, on keyless backends; it does not use `apiKey`, and instead reads the keys of its other backends (such as `TAVILY_API_KEY` or `EXA_API_KEY`) from the environment, adding each one to the fallback list. It does not apply `tools.web.useProxy`.
+
 #### `tools.web.search`
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `provider` | string | `"duckduckgo"` | Search backend: `brave`, `tavily`, `jina`, `kagi`, `olostep`, `bocha`, `volcengine`, `keenable`, `serper`, `anysearch`, `deepseek`, `searxng`, `duckduckgo` |
+| `provider` | string | `"duckduckgo"` | Search backend: `brave`, `tavily`, `jina`, `kagi`, `olostep`, `bocha`, `volcengine`, `keenable`, `serper`, `anysearch`, `deepseek`, `webrouter`, `searxng`, `duckduckgo` |
 | `apiKey` | string | `""` | API key for API-backed search providers |
 | `baseUrl` | string | `""` | Base URL for SearXNG |
 | `maxResults` | integer | `5` | Results per search (1–10) |

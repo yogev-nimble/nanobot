@@ -55,6 +55,7 @@ def test_brave_with_api_key_remains_concurrency_safe():
         pytest.param("SERPER_API_KEY", True, False, "serper", id="serper-fallback"),
         pytest.param("ANYSEARCH_API_KEY", False, True, "anysearch", id="anysearch"),
         pytest.param("DEEPSEEK_API_KEY", False, True, "deepseek", id="deepseek-missing-key"),
+        pytest.param("TAVILY_API_KEY", False, True, "webrouter", id="webrouter"),
     ],
 )
 def test_search_concurrency_without_api_key(
@@ -1366,6 +1367,75 @@ async def test_olostep_package_missing_returns_install_hint(monkeypatch):
 
     assert result == (
         "Error: Olostep support is not installed. Run `nanobot plugins enable olostep`."
+    )
+
+
+def _fake_web_router(monkeypatch, search):
+    import sys
+    import types
+
+    class MockAsyncWebRouter:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+        async def search(self, query, **kw):
+            return await search(query, **kw)
+
+    fake_mod = types.ModuleType("web_router")
+    fake_mod.AsyncWebRouter = MockAsyncWebRouter
+    monkeypatch.setitem(sys.modules, "web_router", fake_mod)
+
+
+@pytest.mark.asyncio
+async def test_webrouter_search(monkeypatch):
+    from types import SimpleNamespace
+
+    async def search(query, **kw):
+        assert query == "webrouter"
+        assert kw == {"max_results": 2, "timeout": 12.0, "data_apis": False}
+        return SimpleNamespace(results=[
+            SimpleNamespace(
+                title="WebRouter", url="https://webrouter.net", description="Search API", content=""
+            ),
+            SimpleNamespace(
+                title=None, url="https://docs.webrouter.net", description=None, content="Docs page"
+            ),
+        ])
+
+    _fake_web_router(monkeypatch, search)
+    tool = _tool(provider="webrouter", timeout=12)
+    result = await tool.execute(query="webrouter", count=2)
+    assert "WebRouter" in result
+    assert "https://webrouter.net" in result
+    assert "Search API" in result
+    assert "https://docs.webrouter.net" in result
+    assert "Docs page" in result
+
+
+@pytest.mark.asyncio
+async def test_webrouter_search_error(monkeypatch):
+    async def search(query, **kw):
+        raise RuntimeError("all search backends failed")
+
+    _fake_web_router(monkeypatch, search)
+    tool = _tool(provider="webrouter")
+    result = await tool.execute(query="webrouter")
+    assert result == "Error: WebRouter search failed: all search backends failed"
+    assert is_tool_error_result(result)
+
+
+@pytest.mark.asyncio
+async def test_webrouter_package_missing_returns_install_hint(monkeypatch):
+    import sys
+    monkeypatch.setitem(sys.modules, "web_router", None)
+    tool = _tool(provider="webrouter")
+    result = await tool.execute(query="test query")
+
+    assert result == (
+        "Error: WebRouter support is not installed. Run `nanobot plugins enable webrouter`."
     )
 
 

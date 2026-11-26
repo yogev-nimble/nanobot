@@ -78,6 +78,7 @@ SEARCH_PROVIDER_OPTIONS: tuple[dict[str, str], ...] = (
     {"name": "keenable", "label": "Keenable", "credential": "optional_api_key"},
     {"name": "anysearch", "label": "AnySearch", "credential": "optional_api_key"},
     {"name": "deepseek", "label": "DeepSeek", "credential": "api_key"},
+    {"name": "webrouter", "label": "WebRouter", "credential": "none"},
 )
 
 
@@ -434,6 +435,8 @@ class WebSearchTool(Tool):
             return await self._search_deepseek(query, n)
         elif provider == "serper":
             return await self._search_serper(query, n)
+        elif provider == "webrouter":
+            return await self._search_webrouter(query, n)
         else:
             return ToolResult.error(f"Error: unknown search provider '{provider}'")
 
@@ -811,6 +814,33 @@ class WebSearchTool(Tool):
             return ToolResult.error(f"Error: AnySearch search failed ({e.response.status_code}): {e}")
         except Exception as e:
             return ToolResult.error(f"Error: AnySearch search failed: {e}")
+
+    async def _search_webrouter(self, query: str, n: int) -> str:
+        """Search via WebRouter (https://webrouter.net).
+
+        WebRouter tries one search backend and falls back to the next on
+        failure. It needs no key: without one it uses keyless backends, and it
+        reads keys for its other backends from the environment.
+        """
+        try:
+            from web_router import AsyncWebRouter
+        except ImportError:
+            return ToolResult.error(
+                "Error: WebRouter support is not installed. "
+                "Run `nanobot plugins enable webrouter`."
+            )
+        try:
+            async with AsyncWebRouter() as router:
+                response = await router.search(
+                    query, max_results=n, timeout=float(self.config.timeout), data_apis=False
+                )
+        except Exception as e:
+            return ToolResult.error(f"Error: WebRouter search failed: {e}")
+        items: list[dict[str, Any]] = [
+            {"title": r.title or "", "url": r.url, "content": r.description or r.content or ""}
+            for r in response.results
+        ]
+        return _format_results(query, items, n)
 
     async def _search_deepseek(self, query: str, n: int) -> str:
         api_key = self.config.api_key
